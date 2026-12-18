@@ -235,6 +235,46 @@ export function useDashboardData() {
     }
   }, [isAuthenticated, userIdKey, loadRecentHistory])
 
+  // Quietly keep Web dashboard & activity synced with mobile searches when tab is active or focused
+  useEffect(() => {
+    if (!isAuthenticated || userIdKey <= 0) {
+      return
+    }
+    const quietSync = () => {
+      if (document.visibilityState !== 'visible') return
+      void getPersonalAnalysis(period, true)
+        .then((res) => {
+          if (mountedRef.current) {
+            setPersonalAnalysis({ data: res, isLoading: false, error: null })
+          }
+        })
+        .catch(() => {})
+      void getHistory({ page: 1, limit: 8 })
+        .then((res) => {
+          if (mountedRef.current) {
+            setRecentHistory({ data: res.history ?? [], isLoading: false, error: null })
+          }
+        })
+        .catch(() => {})
+    }
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        quietSync()
+      }
+    }
+
+    window.addEventListener('focus', onVisibilityOrFocus)
+    document.addEventListener('visibilitychange', onVisibilityOrFocus)
+    const intervalId = window.setInterval(quietSync, 8000)
+
+    return () => {
+      window.removeEventListener('focus', onVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus)
+      window.clearInterval(intervalId)
+    }
+  }, [isAuthenticated, userIdKey, period])
+
   const refreshAll = useCallback(async () => {
     await Promise.all([
       health.refresh(),
